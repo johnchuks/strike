@@ -56,6 +56,11 @@ func (h *Handler) IngestEvent(w http.ResponseWriter, r *http.Request) {
 		LatencyMs: int(payload["latency_ms"].(float64)),
 		Timestamp: time.Now(),
 	}
+	// tenant_id is optional; carry it through if present (normalization happens
+	// in the event processor).
+	if tid, ok := payload["tenant_id"].(string); ok {
+		event.TenantID = tid
+	}
 
 	// send event to collector
 	h.inferenceEventChan <- event

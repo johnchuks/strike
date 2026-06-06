@@ -55,9 +55,7 @@ func (c *CostCalculator) record(event types.InferenceEvent, cost float64) {
 
 	c.totalCost += cost
 	c.costByModel[event.Model] += cost
-	if event.TenantID != "" {
-		c.costByTenant[event.TenantID] += cost
-	}
+	c.costByTenant[event.TenantID] += cost
 }
 
 // TotalCost returns the cumulative cost in USD across all priced events.

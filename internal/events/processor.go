@@ -1,8 +1,14 @@
 package events
 
-import "github.com/johnchuks/strike/pkg/types"
+import (
+	"strings"
 
+	"github.com/johnchuks/strike/pkg/types"
+)
 
+// defaultTenant is assigned to events that arrive without a tenant so their
+// cost is still attributed somewhere rather than dropped.
+const defaultTenant = "unknown"
 
 type Consumer interface {
 	Handle(ev types.InferenceEvent)
@@ -27,8 +33,20 @@ func (p *EventProcessor) RegisterConsumer(consumer Consumer) {
 // Run starts the event processor, blocking until the input channel is closed.
 func (p *EventProcessor) Run() {
 	for ev := range p.in {
+		ev = normalize(ev)
 		for _, consumer := range p.consumers {
 			consumer.Handle(ev)
 		}
 	}
+}
+
+// normalize cleans up an event before it is fanned out to consumers: it trims
+// whitespace and assigns a default tenant so per-tenant cost is never dropped.
+func normalize(ev types.InferenceEvent) types.InferenceEvent {
+	ev.Model = strings.TrimSpace(ev.Model)
+	ev.TenantID = strings.TrimSpace(ev.TenantID)
+	if ev.TenantID == "" {
+		ev.TenantID = defaultTenant
+	}
+	return ev
 }
