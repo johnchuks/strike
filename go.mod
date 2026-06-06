@@ -1,3 +1,3 @@
-module github.com/johnbosco/strike
+module github.com/johnchuks/strike
 
 go 1.22

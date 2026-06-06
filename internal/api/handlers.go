@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/johnbosco/strike/internal/logger"
-	"github.com/johnbosco/strike/pkg/types"
+	"github.com/johnchuks/strike/internal/logger"
+	"github.com/johnchuks/strike/pkg/types"
 )
 
 type Handler struct {

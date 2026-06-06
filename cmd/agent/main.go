@@ -1,12 +1,12 @@
 package main
 
 import (
-	"github.com/johnbosco/strike/internal/api"
-	"github.com/johnbosco/strike/internal/collector"
-	"github.com/johnbosco/strike/internal/cost"
-	"github.com/johnbosco/strike/internal/events"
-	"github.com/johnbosco/strike/internal/logger"
-	"github.com/johnbosco/strike/pkg/types"
+	"github.com/johnchuks/strike/internal/api"
+	"github.com/johnchuks/strike/internal/collector"
+	"github.com/johnchuks/strike/internal/cost"
+	"github.com/johnchuks/strike/internal/events"
+	"github.com/johnchuks/strike/internal/logger"
+	"github.com/johnchuks/strike/pkg/types"
 )
 
 var inferenceEventChan = make(chan types.InferenceEvent, 1024)

@@ -3,7 +3,7 @@ package collector
 import (
 	"log/slog"
 
-	"github.com/johnbosco/strike/internal/logger"
+	"github.com/johnchuks/strike/internal/logger"
 )
 
 type GPUCollector struct {

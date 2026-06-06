@@ -4,9 +4,9 @@ import (
 	"log/slog"
 	"sync"
 
-	"github.com/johnbosco/strike/internal/events"
-	"github.com/johnbosco/strike/internal/logger"
-	"github.com/johnbosco/strike/pkg/types"
+	"github.com/johnchuks/strike/internal/events"
+	"github.com/johnchuks/strike/internal/logger"
+	"github.com/johnchuks/strike/pkg/types"
 )
 
 // CostCalculator consumes inference events, prices each one, and tracks

@@ -3,9 +3,9 @@ package collector
 import (
 	"log/slog"
 
-	"github.com/johnbosco/strike/internal/events"
-	"github.com/johnbosco/strike/internal/logger"
-	"github.com/johnbosco/strike/pkg/types"
+	"github.com/johnchuks/strike/internal/events"
+	"github.com/johnchuks/strike/internal/logger"
+	"github.com/johnchuks/strike/pkg/types"
 )
 
 type InferenceCollector struct {

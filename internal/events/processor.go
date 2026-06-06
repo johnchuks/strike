@@ -1,6 +1,6 @@
 package events
 
-import "github.com/johnbosco/strike/pkg/types"
+import "github.com/johnchuks/strike/pkg/types"
 
 
 
