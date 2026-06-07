@@ -6,10 +6,10 @@ import (
 	"github.com/johnchuks/strike/internal/cost"
 	"github.com/johnchuks/strike/internal/events"
 	"github.com/johnchuks/strike/internal/logger"
-	"github.com/johnchuks/strike/pkg/types"
+	"github.com/johnchuks/strike/pkg/schema"
 )
 
-var inferenceEventChan = make(chan types.InferenceEvent, 1024)
+var inferenceEventChan = make(chan schema.InferenceEvent, 1024)
 
 func main() {
 	log := logger.Get()

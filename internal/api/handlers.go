@@ -7,16 +7,16 @@ import (
 	"time"
 
 	"github.com/johnchuks/strike/internal/logger"
-	"github.com/johnchuks/strike/pkg/types"
+	"github.com/johnchuks/strike/pkg/schema"
 )
 
 type Handler struct {
 	logger             *slog.Logger
 	startedAt          time.Time
-	inferenceEventChan chan types.InferenceEvent
+	inferenceEventChan chan schema.InferenceEvent
 }
 
-func NewHandler(inferenceEventChan chan types.InferenceEvent) *Handler {
+func NewHandler(inferenceEventChan chan schema.InferenceEvent) *Handler {
 	return &Handler{
 		logger:             logger.Get(),
 		startedAt:          time.Now(),
@@ -48,7 +48,7 @@ func (h *Handler) IngestEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	defer r.Body.Close()
 
-	event := types.InferenceEvent{
+	event := schema.InferenceEvent{
 		RequestID: payload["id"].(string),
 		Model:     payload["model"].(string),
 		TokensIn:  int(payload["tokens_in"].(float64)),

@@ -5,7 +5,7 @@ import (
 
 	"github.com/johnchuks/strike/internal/events"
 	"github.com/johnchuks/strike/internal/logger"
-	"github.com/johnchuks/strike/pkg/types"
+	"github.com/johnchuks/strike/pkg/schema"
 )
 
 type InferenceCollector struct {
@@ -18,7 +18,7 @@ func NewInferenceCollector() events.Consumer {
 	}
 }
 
-func (c *InferenceCollector) Handle(event types.InferenceEvent) {
+func (c *InferenceCollector) Handle(event schema.InferenceEvent) {
 	c.logger.Info("inference event received",
 		"request_id", event.RequestID,
 		"model", event.Model,

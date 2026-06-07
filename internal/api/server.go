@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/johnchuks/strike/internal/logger"
-	"github.com/johnchuks/strike/pkg/types"
+	"github.com/johnchuks/strike/pkg/schema"
 )
 
 type Config struct {
@@ -36,7 +36,7 @@ type Server struct {
 }
 
 // NewServer creates a new API server with the given configuration and inference event channel.
-func NewServer(cfg Config, inferenceEventChan chan types.InferenceEvent) *Server {
+func NewServer(cfg Config, inferenceEventChan chan schema.InferenceEvent) *Server {
 	h := NewHandler(inferenceEventChan)
 	mux := http.NewServeMux()
 	RegisterRoutes(mux, h)

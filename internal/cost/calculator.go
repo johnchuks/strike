@@ -6,7 +6,7 @@ import (
 
 	"github.com/johnchuks/strike/internal/events"
 	"github.com/johnchuks/strike/internal/logger"
-	"github.com/johnchuks/strike/pkg/types"
+	"github.com/johnchuks/strike/pkg/schema"
 )
 
 // CostCalculator consumes inference events, prices each one, and tracks
@@ -29,7 +29,7 @@ func NewCostCalculator() events.Consumer {
 }
 
 // Handle prices a single inference event and accumulates the running totals.
-func (c *CostCalculator) Handle(event types.InferenceEvent) {
+func (c *CostCalculator) Handle(event schema.InferenceEvent) {
 	cost := c.calculateCost(event)
 	c.record(event, cost)
 
@@ -44,12 +44,12 @@ func (c *CostCalculator) Handle(event types.InferenceEvent) {
 }
 
 // calculateCost prices a single inference event from its token usage.
-func (c *CostCalculator) calculateCost(event types.InferenceEvent) float64 {
+func (c *CostCalculator) calculateCost(event schema.InferenceEvent) float64 {
 	return PricingFor(event.Model).CostOf(event.TokensIn, event.TokensOut)
 }
 
 // record accumulates the cost into the running totals.
-func (c *CostCalculator) record(event types.InferenceEvent, cost float64) {
+func (c *CostCalculator) record(event schema.InferenceEvent, cost float64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 

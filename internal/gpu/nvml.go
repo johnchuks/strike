@@ -3,56 +3,188 @@ package gpu
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
+	"sync"
 	"time"
+
+	"github.com/NVIDIA/go-nvml/pkg/nvml"
+	"github.com/johnchuks/strike/internal/logger"
+	"github.com/johnchuks/strike/pkg/schema"
 )
-
-// Sample is a point-in-time snapshot of a single GPU's utilization and health.
-type Sample struct {
-	Index          int       `json:"index"`
-	Name           string    `json:"name"`
-	UUID           string    `json:"uuid"`
-	UtilizationPct float64   `json:"utilization_pct"` // compute utilization, 0-100
-	MemoryUsedMB   float64   `json:"memory_used_mb"`
-	MemoryTotalMB  float64   `json:"memory_total_mb"`
-	TemperatureC   float64   `json:"temperature_c"`
-	PowerWatts     float64   `json:"power_watts"`
-	Timestamp      time.Time `json:"timestamp"`
-}
-
-// MemoryUtilizationPct returns memory usage as a percentage of total, or 0 if
-// total capacity is unknown.
-func (s Sample) MemoryUtilizationPct() float64 {
-	if s.MemoryTotalMB <= 0 {
-		return 0
-	}
-	return (s.MemoryUsedMB / s.MemoryTotalMB) * 100
-}
-
-// Sampler reads the current state of the GPUs on the host. Implementations may
-// use NVML bindings, the nvidia-smi CLI, or any other backend.
-type Sampler interface {
-	// Sample returns one entry per visible GPU. It returns an error if the
-	// backend is unavailable (e.g. no NVIDIA driver present).
-	Sample(ctx context.Context) ([]Sample, error)
-	// Name identifies the backend, for logging/diagnostics.
-	Name() string
-}
 
 // ErrNotImplemented is returned by backends that are not built/available.
 var ErrNotImplemented = errors.New("gpu: sampler backend not implemented")
 
-// NVMLSampler samples GPU state via the NVIDIA Management Library (NVML).
-//
-// A real NVML integration requires cgo bindings against libnvidia-ml; until
-// that build is wired up, this backend is a stub so that callers can select it
-// behind the Sampler interface and fall back to the nvidia-smi backend.
-type NVMLSampler struct{}
+var NameNVML = "nvml"
+
+// NVMLSampler samples GPU state via the NVIDIA Management Library (NVML),
+// reading utilization, memory, temperature, and power directly from the driver
+// through the go-nvml bindings. NVML is initialized once (lazily, on the first
+// Sample) and must be released with Close when the sampler is done.
+type NVMLSampler struct {
+	name   string
+	logger *slog.Logger
+
+	initOnce sync.Once
+	initErr  error
+}
 
 // NewNVMLSampler returns an NVML-backed sampler.
-func NewNVMLSampler() *NVMLSampler { return &NVMLSampler{} }
+func NewNVMLSampler() *NVMLSampler {
+	return &NVMLSampler{
+		name:   NameNVML,
+		logger: logger.Get(),
+	}
+}
 
-func (n *NVMLSampler) Name() string { return "nvml" }
+// Init initializes NVML exactly once; subsequent calls return the first result.
+func (n *NVMLSampler) Init() error {
+	n.initOnce.Do(func() {
+		if ret := nvml.Init(); ret != nvml.SUCCESS {
+			n.initErr = fmt.Errorf("nvml: init failed: %s", nvml.ErrorString(ret))
+			n.logger.Error("failed to initialize NVML", "error", nvml.ErrorString(ret))
+		}
+	})
+	return n.initErr
+}
 
-func (n *NVMLSampler) Sample(ctx context.Context) ([]Sample, error) {
-	return nil, ErrNotImplemented
+// Close releases NVML resources. It should be called once when the sampler is
+// no longer needed.
+func (n *NVMLSampler) Close() error {
+	if ret := nvml.Shutdown(); ret != nvml.SUCCESS {
+		return fmt.Errorf("nvml: shutdown failed: %s", nvml.ErrorString(ret))
+	}
+	return nil
+}
+
+func (n *NVMLSampler) Sample(ctx context.Context) ([]schema.GpuSample, error) {
+	n.logger.Debug("sampling GPUs via NVML")
+	if err := n.Init(); err != nil {
+		return nil, err
+	}
+
+	gpuCount := n.deviceCount()
+	if gpuCount == 0 {
+		return nil, errors.New("nvml: no GPUs found or failed to retrieve device count")
+	}
+
+	now := time.Now()
+	samples := make([]schema.GpuSample, 0, gpuCount)
+	for i := int32(0); i < gpuCount; i++ {
+		d, err := n.deviceGetHandleByIndex(i)
+		if err != nil {
+			n.logger.Error("skipping GPU sample due to error retrieving device handle", "index", i, "error", err)
+			continue
+		}
+		memoryUsedMB, memoryTotalMB := n.getMemoryInfo(d)
+		var memoryUtilPct float64
+		if memoryTotalMB > 0 {
+			memoryUtilPct = (memoryUsedMB / memoryTotalMB) * 100
+		}
+
+		sample := schema.GpuSample{
+			Index:                int(i),
+			UUID:                 n.deviceUUID(d),
+			Name:                 n.getName(d),
+			DriverVersion:        n.systemDriverVersion(),
+			MemoryUsedMB:         memoryUsedMB,
+			MemoryTotalMB:        memoryTotalMB,
+			GPUUtilizationPct:    n.getUtilizationRates(d),
+			MemoryUtilizationPct: memoryUtilPct,
+			TemperatureC:         n.getTemperature(d),
+			PowerWatts:           n.getPowerUsage(d),
+			Timestamp:            now,
+		}
+		samples = append(samples, sample)
+	}
+	return samples, nil
+}
+
+// Name identifies the backend, for logging/diagnostics.
+func (n *NVMLSampler) Name() string {
+	return n.name
+}
+
+// deviceCount returns the number of visible NVIDIA GPUs, or 0 if it cannot be retrieved.
+func (n *NVMLSampler) deviceCount() int32 {
+	count, ret := nvml.DeviceGetCount()
+	if ret != nvml.SUCCESS {
+		n.logger.Error("failed to get device count from NVML", "error", nvml.ErrorString(ret))
+		return 0
+	}
+	return int32(count)
+}
+
+// deviceUUID returns the stable UUID for the given NVML device, or an empty string if it cannot be retrieved.
+func (n *NVMLSampler) deviceUUID(d nvml.Device) string {
+	uuid, ret := nvml.DeviceGetUUID(d)
+	if ret != nvml.SUCCESS {
+		n.logger.Error("failed to get device UUID from NVML", "error", nvml.ErrorString(ret))
+		return ""
+	}
+	return uuid
+}
+
+func (n *NVMLSampler) systemDriverVersion() string {
+	version, ret := nvml.SystemGetDriverVersion()
+	if ret != nvml.SUCCESS {
+		n.logger.Error("failed to get driver version from NVML", "error", nvml.ErrorString(ret))
+		return ""
+	}
+	return version
+}
+
+func (n *NVMLSampler) getMemoryInfo(d nvml.Device) (usedMB, totalMB float64) {
+	memInfo, ret := nvml.DeviceGetMemoryInfo(d)
+	if ret != nvml.SUCCESS {
+		n.logger.Error("failed to get memory info from NVML", "error", nvml.ErrorString(ret))
+		return 0, 0
+	}
+	return float64(memInfo.Used) / (1024 * 1024), float64(memInfo.Total) / (1024 * 1024)
+}
+
+func (n *NVMLSampler) getUtilizationRates(d nvml.Device) (gpuUtilPct float64) {
+	util, ret := nvml.DeviceGetUtilizationRates(d)
+	if ret != nvml.SUCCESS {
+		n.logger.Error("failed to get utilization rates from NVML", "error", nvml.ErrorString(ret))
+		return 0
+	}
+	return float64(util.Gpu)
+}
+
+func (n *NVMLSampler) getTemperature(d nvml.Device) float64 {
+	temp, ret := nvml.DeviceGetTemperature(d, nvml.TEMPERATURE_GPU)
+	if ret != nvml.SUCCESS {
+		n.logger.Error("failed to get temperature from NVML", "error", nvml.ErrorString(ret))
+		return 0
+	}
+	return float64(temp)
+}
+
+func (n *NVMLSampler) getPowerUsage(d nvml.Device) float64 {
+	powerMilliWatts, ret := nvml.DeviceGetPowerUsage(d)
+	if ret != nvml.SUCCESS {
+		n.logger.Error("failed to get power usage from NVML", "error", nvml.ErrorString(ret))
+		return 0
+	}
+	return float64(powerMilliWatts) / 1000 // convert mW to W
+}
+
+func (n *NVMLSampler) getName(d nvml.Device) string {
+	name, ret := nvml.DeviceGetName(d)
+	if ret != nvml.SUCCESS {
+		n.logger.Error("failed to get device name from NVML", "error", nvml.ErrorString(ret))
+		return "unknown"
+	}
+	return name
+}
+
+func (n *NVMLSampler) deviceGetHandleByIndex(index int32) (nvml.Device, error) {
+	d, ret := nvml.DeviceGetHandleByIndex(int(index))
+	if ret != nvml.SUCCESS {
+		n.logger.Error("failed to get device handle from NVML", "error", nvml.ErrorString(ret), "index", index)
+		return nil, errors.New("nvml: failed to get device handle")
+	}
+	return d, nil
 }

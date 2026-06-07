@@ -3,7 +3,7 @@ package events
 import (
 	"strings"
 
-	"github.com/johnchuks/strike/pkg/types"
+	"github.com/johnchuks/strike/pkg/schema"
 )
 
 // defaultTenant is assigned to events that arrive without a tenant so their
@@ -11,15 +11,15 @@ import (
 const defaultTenant = "unknown"
 
 type Consumer interface {
-	Handle(ev types.InferenceEvent)
+	Handle(ev schema.InferenceEvent)
 }
 type EventProcessor struct {
-	in <-chan types.InferenceEvent
+	in <-chan schema.InferenceEvent
 	consumers []Consumer
 }
 
 // NewEventProcessor initializes the event processor with a new inference event channel.
-func NewEventProcessor(in chan types.InferenceEvent) *EventProcessor {
+func NewEventProcessor(in chan schema.InferenceEvent) *EventProcessor {
 	return &EventProcessor{
 		in: in,
 	}
@@ -42,7 +42,7 @@ func (p *EventProcessor) Run() {
 
 // normalize cleans up an event before it is fanned out to consumers: it trims
 // whitespace and assigns a default tenant so per-tenant cost is never dropped.
-func normalize(ev types.InferenceEvent) types.InferenceEvent {
+func normalize(ev schema.InferenceEvent) schema.InferenceEvent {
 	ev.Model = strings.TrimSpace(ev.Model)
 	ev.TenantID = strings.TrimSpace(ev.TenantID)
 	if ev.TenantID == "" {
