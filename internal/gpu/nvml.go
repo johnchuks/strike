@@ -18,6 +18,15 @@ var ErrNotImplemented = errors.New("gpu: sampler backend not implemented")
 
 var NameNVML = "nvml"
 
+type Sampler interface {
+	// Sample collects GPU samples. It may return an error if the sampling fails,
+	// but it should return partial results if some samples could be collected.
+	Sample(ctx context.Context) ([]schema.GpuSample, error)
+
+	// Name returns a human-friendly name for the sampler backend, for logging/diagnostics.
+	Name() string
+}
+
 // NVMLSampler samples GPU state via the NVIDIA Management Library (NVML),
 // reading utilization, memory, temperature, and power directly from the driver
 // through the go-nvml bindings. NVML is initialized once (lazily, on the first
@@ -26,12 +35,13 @@ type NVMLSampler struct {
 	name   string
 	logger *slog.Logger
 
-	initOnce sync.Once
-	initErr  error
+	initOnce    sync.Once
+	initErr     error
+	initialized bool // true only after nvml.Init succeeded
 }
 
 // NewNVMLSampler returns an NVML-backed sampler.
-func NewNVMLSampler() *NVMLSampler {
+func NewNVMLSampler() Sampler {
 	return &NVMLSampler{
 		name:   NameNVML,
 		logger: logger.Get(),
@@ -44,14 +54,20 @@ func (n *NVMLSampler) Init() error {
 		if ret := nvml.Init(); ret != nvml.SUCCESS {
 			n.initErr = fmt.Errorf("nvml: init failed: %s", nvml.ErrorString(ret))
 			n.logger.Error("failed to initialize NVML", "error", nvml.ErrorString(ret))
+			return
 		}
+		n.initialized = true
 	})
 	return n.initErr
 }
 
-// Close releases NVML resources. It should be called once when the sampler is
-// no longer needed.
+// Close releases NVML resources. It is a no-op if NVML was never successfully
+// initialized, so it is safe to call on hosts without an NVIDIA driver (calling
+// nvml.Shutdown without a loaded library aborts the process).
 func (n *NVMLSampler) Close() error {
+	if !n.initialized {
+		return nil
+	}
 	if ret := nvml.Shutdown(); ret != nvml.SUCCESS {
 		return fmt.Errorf("nvml: shutdown failed: %s", nvml.ErrorString(ret))
 	}
