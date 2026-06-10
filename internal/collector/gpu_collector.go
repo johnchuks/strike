@@ -8,6 +8,7 @@ import (
 
 	"github.com/johnchuks/strike/internal/gpu"
 	"github.com/johnchuks/strike/internal/logger"
+	"github.com/johnchuks/strike/internal/metrics"
 )
 
 // defaultSampleInterval is used when NewGPUCollector is given a non-positive interval.
@@ -96,6 +97,12 @@ func (c *GPUCollector) collect(ctx context.Context) {
 				"temperature_c", sample.TemperatureC,
 				"power_watts", sample.PowerWatts,
 			)
+			metrics.GpuUtilizationGauge.WithLabelValues(sample.UUID, sample.Name).Set(sample.GPUUtilizationPct)
+			metrics.GpuMemoryUtilizationGauge.WithLabelValues(sample.UUID, sample.Name).Set(sample.MemoryUtilizationPct)
+			metrics.GpuMemoryUsedGauge.WithLabelValues(sample.UUID, sample.Name, sample.DriverVersion).Set(sample.MemoryUsedMB)
+			metrics.GpuMemoryTotalGauge.WithLabelValues(sample.UUID, sample.Name, sample.DriverVersion).Set(sample.MemoryTotalMB)
+			metrics.GpuTemperatureGauge.WithLabelValues(sample.UUID, sample.Name, sample.DriverVersion).Set(sample.TemperatureC)
+			metrics.GpuPowerGauge.WithLabelValues(sample.UUID, sample.Name, sample.DriverVersion).Set(sample.PowerWatts)
 		}
 	}
 }

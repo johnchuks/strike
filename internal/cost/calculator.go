@@ -7,6 +7,7 @@ import (
 	"github.com/johnchuks/strike/internal/events"
 	"github.com/johnchuks/strike/internal/logger"
 	"github.com/johnchuks/strike/pkg/schema"
+	"github.com/johnchuks/strike/internal/metrics"
 )
 
 // CostCalculator consumes inference events, prices each one, and tracks
@@ -41,6 +42,11 @@ func (c *CostCalculator) Handle(event schema.InferenceEvent) {
 		"tokens_out", event.TokensOut,
 		"cost_usd", cost,
 	)
+	// record metrics — label order must match the definitions: (tenant_id, model);
+	// emit this event's cost, not the running totals.
+	metrics.InferenceCostCounter.WithLabelValues(event.TenantID, event.Model).Add(cost)
+	metrics.InferenceCostSummary.WithLabelValues(event.TenantID, event.Model).Observe(cost)
+	metrics.InferenceCostHistogram.WithLabelValues(event.TenantID, event.Model).Observe(cost)
 }
 
 // calculateCost prices a single inference event from its token usage.
@@ -56,6 +62,8 @@ func (c *CostCalculator) record(event schema.InferenceEvent, cost float64) {
 	c.totalCost += cost
 	c.costByModel[event.Model] += cost
 	c.costByTenant[event.TenantID] += cost
+
+	
 }
 
 // TotalCost returns the cumulative cost in USD across all priced events.
