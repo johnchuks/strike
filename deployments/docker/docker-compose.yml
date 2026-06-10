@@ -1,0 +1,32 @@
+# Run from this directory:  docker compose up --build
+services:
+  strike:
+    build:
+      # Context is the repo root so the Go module is available to the build.
+      context: ../..
+      dockerfile: deployments/docker/Dockerfile
+    image: strike-agent:latest
+    container_name: strike-agent
+    ports:
+      - "5231:5231" # API + Prometheus /metrics
+    environment:
+      STRIKE_SERVER_ADDR: ":5231"
+      STRIKE_GPU_SAMPLE_INTERVAL: "5s"
+    restart: unless-stopped
+
+    # --- GPU access -------------------------------------------------------
+    # Uncomment on a host with an NVIDIA GPU and the nvidia-container-toolkit.
+    # Without this the agent runs fine but the NVML sampler reports no backend.
+    #
+    # environment:
+    #   STRIKE_SERVER_ADDR: ":5231"
+    #   STRIKE_GPU_SAMPLE_INTERVAL: "5s"
+    #   NVIDIA_VISIBLE_DEVICES: "all"
+    #   NVIDIA_DRIVER_CAPABILITIES: "utility" # nvidia-smi/NVML only, no CUDA
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu, utility]

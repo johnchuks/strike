@@ -1,0 +1,109 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: strike-agent
+  namespace: kube-system
+  labels:
+    app.kubernetes.io/name: strike-agent
+    app.kubernetes.io/managed-by: strike
+spec:
+  selector:
+    matchLabels:
+      app: strike-agent
+  template:
+    metadata:
+      labels:
+        app: strike-agent
+      annotations:
+        strike.com/gpu-sample-interval: "5s"
+        strike.com/read-timeout: "5s"
+        strike.com/write-timeout: "10s"
+        strike.com/idle-timeout: "120s"
+        strike.com/shutdown-timeout: "30s"
+        # Let Prometheus scrape each node's agent.
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "5231"
+        prometheus.io/path: "/metrics"
+    spec:
+      tolerations:
+        - operator: "Exists"
+          effect: NoSchedule
+      # Run on GPU nodes only (uncomment and match your cluster's GPU label,
+      # e.g. from Node Feature Discovery or the NVIDIA GPU Operator). Without it
+      # the agent runs on every node and just reports "no NVIDIA backend" on
+      # CPU-only nodes, which is harmless but noisy.
+      # nodeSelector:
+      #   nvidia.com/gpu.present: "true"
+      priorityClassName: system-node-critical
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+      containers:
+        - name: strike-agent
+          image: ghcr.io/johnchuks/strike:v1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 5231
+              protocol: TCP
+          env:
+            - name: STRIKE_SERVER_ADDR
+              value: ":5231"
+            - name: STRIKE_EVENT_BUFFER_SIZE
+              value: "1024"
+            - name: STRIKE_GPU_SAMPLE_INTERVAL
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.annotations['strike.com/gpu-sample-interval']
+            - name: STRIKE_READ_TIMEOUT
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.annotations['strike.com/read-timeout']
+            - name: STRIKE_WRITE_TIMEOUT
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.annotations['strike.com/write-timeout']
+            - name: STRIKE_IDLE_TIMEOUT
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.annotations['strike.com/idle-timeout']
+            - name: STRIKE_SHUTDOWN_TIMEOUT
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.annotations['strike.com/shutdown-timeout']
+            # Node-level GPU visibility: see ALL GPUs WITHOUT reserving any. A
+            # monitoring DaemonSet must NOT request nvidia.com/gpu — that would
+            # consume an allocatable GPU and block real workloads. utility brings
+            # in nvidia-smi/NVML only (no CUDA runtime).
+            - name: NVIDIA_VISIBLE_DEVICES
+              value: "all"
+            - name: NVIDIA_DRIVER_CAPABILITIES
+              value: "utility"
+          resources:
+            limits:
+              cpu: "200m"
+              memory: "256Mi"
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 30
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 10
+            timeoutSeconds: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL

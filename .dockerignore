@@ -1,0 +1,19 @@
+# VCS / local
+.git
+.gitignore
+
+# Build artifacts
+bin/
+out/
+
+# Docs & private notes (not needed in the image)
+*.md
+docs.md
+
+# Ops assets not needed by the Go build
+deployments/
+dashboards/
+scripts/
+
+# Logs
+*.log

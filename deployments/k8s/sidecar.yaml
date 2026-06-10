@@ -1,0 +1,43 @@
+spec:
+  template:
+    spec:
+      initContainers:
+        - name: strike-agent
+          image: ghcr.io/johnchuks/strike:v1.0.0
+          restartPolicy: Always
+          env:
+            - name: STRIKE_SERVER_ADDR
+              value: ":5231"
+            - name: STRIKE_EVENT_BUFFER_SIZE
+              value: "1024"
+            - name: STRIKE_GPU_SAMPLE_INTERVAL
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.annotations['strike.com/gpu-sample-interval']
+            - name: STRIKE_READ_TIMEOUT
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.annotations['strike.com/read-timeout']
+            - name: STRIKE_WRITE_TIMEOUT
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.annotations['strike.com/write-timeout']
+            - name: STRIKE_IDLE_TIMEOUT
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.annotations['strike.com/idle-timeout']
+            - name: STRIKE_SHUTDOWN_TIMEOUT
+              valueFrom: 
+                fieldRef:
+                  fieldPath: metadata.annotations['strike.com/shutdown-timeout']
+            - name: NVIDIA_VISIBLE_DEVICES
+              value: "all"
+            - name: NVIDIA_DRIVER_CAPABILITIES
+              value: "utility"
+          resources:
+            limits:
+              cpu: "100m"
+              memory: "128Mi"
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
