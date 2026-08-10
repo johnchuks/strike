@@ -61,7 +61,6 @@ func (c *GPUCollector) Start(ctx context.Context) {
 	defer ticker.Stop()
 
 	c.collect(ctx) // sample once up front instead of waiting a full interval
-
 	for {
 		select {
 		case <-ctx.Done():
